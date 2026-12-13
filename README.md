@@ -4,7 +4,7 @@ This desktop tool scans an owned IPv4 network, lists responding devices by IP ad
 
 ## Install from GitHub on Kali
 
-Download the installer from this repository, review it, then run it from a Kali desktop session.
+Run this block in a Kali terminal. It opens the downloaded installer for review first. **When you see `(END)`, press `q` to close the viewer; the installation then starts with `sudo`.**
 
 ```bash
 installer="$(mktemp "$HOME/snifferoo-install.XXXXXXXX.sh")"
@@ -13,7 +13,7 @@ curl -fsSLo "$installer" https://raw.githubusercontent.com/myfriendshane/sniffer
   sudo bash "$installer"
 ```
 
-Paste the block exactly as shown. Leave `XXXXXXXX.sh` unchanged: `mktemp` replaces the Xs with random characters to create a unique shell-script filename in your home directory. The `installer` variable holds that filename, so you do not need to find or type it yourself. `less` displays the downloaded script for review; press `q` when finished. That continues to `sudo bash`, which runs the installer. If the download fails, the `&&` chain does not run it.
+Paste the block exactly as shown. Leave `XXXXXXXX.sh` unchanged: `mktemp` replaces the Xs with random characters to create a unique shell-script filename in your home directory. The `installer` variable holds that filename, so you do not need to find or type it yourself. If the download fails, the `&&` chain does not run the installer.
 
 The installer installs the required Kali packages and clones `main` into `/opt/snifferoo`. Run it again to update the checkout. It refuses an unrelated directory, local edits, or divergent Git history instead of overwriting files. New captures and updates share a lock. Close the GUI and any active capture before updating.
 

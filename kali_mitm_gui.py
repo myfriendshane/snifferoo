@@ -115,7 +115,7 @@ class CaptureApp:
         header = ttk.Frame(outer, style="App.TFrame")
         header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         ttk.Label(header, text="Local traffic capture", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="Find a device, verify its address, then record its gateway traffic.", style="Subtitle.TLabel").pack(anchor="w", pady=(4, 0))
+        ttk.Label(header, text="For research & educational purposes only. Use only on networks you own or are authorized to test.", style="Subtitle.TLabel").pack(anchor="w", pady=(4, 0))
 
         network_panel = ttk.Frame(outer, style="Panel.TFrame", padding=12)
         network_panel.grid(row=1, column=0, sticky="ew", pady=(0, 9))

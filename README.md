@@ -13,6 +13,8 @@ curl -fsSLo "$installer" https://raw.githubusercontent.com/myfriendshane/sniffer
   sudo bash "$installer"
 ```
 
+Paste the block exactly as shown. Leave `XXXXXXXX.sh` unchanged: `mktemp` replaces the Xs with random characters to create a unique shell-script filename in your home directory. The `installer` variable holds that filename, so you do not need to find or type it yourself. `less` displays the downloaded script for review; press `q` when finished. That continues to `sudo bash`, which runs the installer. If the download fails, the `&&` chain does not run it.
+
 The installer installs the required Kali packages and clones `main` into `/opt/snifferoo`. Run it again to update the checkout. It refuses an unrelated directory, local edits, or divergent Git history instead of overwriting files. New captures and updates share a lock. Close the GUI and any active capture before updating.
 
 Launch the installed GUI from the same desktop session.

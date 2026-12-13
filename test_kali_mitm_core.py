@@ -42,25 +42,34 @@ class NetworkTests(unittest.TestCase):
             {"dst": "default", "gateway": "172.16.1.1", "dev": "eth0", "metric": 20},
         ]
         addresses = [
-            {"ifname": "wlan0", "link_type": "ether", "flags": ["UP"],
+            {"ifname": "wlan0", "flags": ["UP"],
              "addr_info": [{"family": "inet", "local": "192.168.40.20", "prefixlen": 24}]},
-            {"ifname": "eth0", "link_type": "ether", "flags": [],
+            {"ifname": "eth0", "flags": [],
              "addr_info": [{"family": "inet", "local": "172.16.1.9", "prefixlen": 24}]},
         ]
-        self.assertEqual(parse_networks(routes, addresses), [self.network.__class__(
+        links = [
+            {"ifname": "wlan0", "link_type": "ether"},
+            {"ifname": "eth0", "link_type": "ether"},
+        ]
+        self.assertEqual(parse_networks(routes, addresses, links), [self.network.__class__(
             "wlan0", self.network.local, self.network.gateway, 100
         )])
 
     def test_active_ipv4_lan_is_listed_without_a_default_gateway(self) -> None:
         addresses = [
-            {"ifname": "wlan0", "link_type": "ether", "flags": ["UP"],
+            {"ifname": "wlan0", "flags": ["UP"],
              "addr_info": [{"family": "inet", "local": "192.168.40.20", "prefixlen": 24}]},
-            {"ifname": "eth0", "link_type": "ether", "flags": [],
+            {"ifname": "eth0", "flags": [],
              "addr_info": [{"family": "inet", "local": "172.16.1.9", "prefixlen": 24}]},
-            {"ifname": "tun0", "link_type": "none", "flags": ["UP"],
+            {"ifname": "tun0", "flags": ["UP"],
              "addr_info": [{"family": "inet", "local": "10.8.0.2", "prefixlen": 24}]},
         ]
-        networks = parse_networks([], addresses)
+        links = [
+            {"ifname": "wlan0", "link_type": "ether"},
+            {"ifname": "eth0", "link_type": "ether"},
+            {"ifname": "tun0", "link_type": "none"},
+        ]
+        networks = parse_networks([], addresses, links)
         self.assertEqual(len(networks), 1)
         self.assertEqual(networks[0].interface, "wlan0")
         self.assertEqual(networks[0].local, self.network.local)
@@ -68,15 +77,16 @@ class NetworkTests(unittest.TestCase):
 
     def test_wrong_device_or_off_link_default_route_does_not_set_gateway(self) -> None:
         addresses = [{
-            "ifname": "wlan0", "link_type": "ether", "flags": ["UP"],
+            "ifname": "wlan0", "flags": ["UP"],
             "addr_info": [{"family": "inet", "local": "192.168.40.20", "prefixlen": 24}],
         }]
+        links = [{"ifname": "wlan0", "link_type": "ether"}]
         for route in (
             {"dst": "default", "gateway": "192.168.40.1", "dev": "eth0"},
             {"dst": "default", "gateway": "10.99.0.1", "dev": "wlan0"},
         ):
             with self.subTest(route=route):
-                networks = parse_networks([route], addresses)
+                networks = parse_networks([route], addresses, links)
                 self.assertEqual(len(networks), 1)
                 self.assertIsNone(networks[0].gateway)
 
@@ -159,17 +169,23 @@ class NetworkTests(unittest.TestCase):
     def test_current_networks_uses_trusted_ip_binary(self) -> None:
         routes = [{"dst": "default", "gateway": "192.168.40.1", "dev": "wlan0"}]
         addresses = [{
-            "ifname": "wlan0", "link_type": "ether", "flags": ["UP"],
+            "ifname": "wlan0", "flags": ["UP"],
             "addr_info": [{"family": "inet", "local": "192.168.40.20", "prefixlen": 24}],
         }]
+        links = [{"ifname": "wlan0", "link_type": "ether"}]
         results = [
             subprocess.CompletedProcess([], 0, json.dumps(routes), ""),
             subprocess.CompletedProcess([], 0, json.dumps(addresses), ""),
+            subprocess.CompletedProcess([], 0, json.dumps(links), ""),
         ]
         with patch("kali_mitm_core.subprocess.run", side_effect=results) as run:
             self.assertEqual(current_networks(), [self.network])
-        self.assertEqual([call.args[0][0] for call in run.call_args_list], [IP_BIN, IP_BIN])
-        self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [3, 3])
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], [IP_BIN, IP_BIN, IP_BIN])
+        self.assertEqual(
+            [call.args[0][3:] for call in run.call_args_list],
+            [["route", "show", "default"], ["addr", "show"], ["link", "show"]],
+        )
+        self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [3, 3, 3])
 
     def test_missing_prerequisites_names_unavailable_trusted_commands(self) -> None:
         with patch("kali_mitm_core.os.access", return_value=False):

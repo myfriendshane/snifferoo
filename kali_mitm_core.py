@@ -71,8 +71,9 @@ class Device:
     vendor: str
 
 
-def parse_networks(routes: list[dict], addresses: list[dict]) -> list[Network]:
+def parse_networks(routes: list[dict], addresses: list[dict], links: list[dict]) -> list[Network]:
     """Return active local IPv4 networks, attaching only on-link default gateways."""
+    links_by_name = {row.get("ifname"): row for row in links}
     gateways: dict[str, list[tuple[ipaddress.IPv4Address, int]]] = {}
     for route in routes:
         name = route.get("dev")
@@ -90,7 +91,8 @@ def parse_networks(routes: list[dict], addresses: list[dict]) -> list[Network]:
         name = details.get("ifname")
         if not name:
             continue
-        if details.get("link_type") != "ether" or "UP" not in details.get("flags", []):
+        link = links_by_name.get(name)
+        if link is None or link.get("link_type") != "ether" or "UP" not in details.get("flags", []):
             continue
         for info in details.get("addr_info", []):
             if info.get("family") != "inet":
@@ -196,7 +198,11 @@ def current_networks() -> list[Network]:
             raise ValueError("Unexpected network information from iproute2.")
         return data
 
-    return parse_networks(read_json("route", "show", "default"), read_json("addr", "show"))
+    return parse_networks(
+        read_json("route", "show", "default"),
+        read_json("addr", "show"),
+        read_json("link", "show"),
+    )
 
 
 def invoking_user() -> pwd.struct_passwd | None:

@@ -204,10 +204,12 @@ class CaptureApp:
     def _controls(self) -> None:
         active = self.capture_process is not None
         busy = self.scan_kind is not None or self.network_busy
-        can_scan = self._network() is not None and not active and not busy and not self.close_requested
+        network = self._network()
+        can_scan = network is not None and not active and not busy and not self.close_requested
+        can_capture = network is not None and network.gateway is not None
         self.scan_button.configure(state="normal" if can_scan else "disabled")
         self.cancel_button.configure(state="normal" if self.scan_kind == "discover" else "disabled")
-        self.start_button.configure(state="normal" if self.selected and not active and not busy and not self.close_requested else "disabled")
+        self.start_button.configure(state="normal" if self.selected and can_capture and not active and not busy and not self.close_requested else "disabled")
         self.stop_button.configure(state="normal" if active and not self.stop_requested else "disabled")
         self.reload_button.configure(state="disabled" if active or busy else "normal")
         self.network_box.configure(state="disabled" if active or busy else "readonly")
@@ -246,6 +248,11 @@ class CaptureApp:
         self.networks = {option.label: option for option in options}
         self.network_box.configure(values=list(self.networks))
         chosen = next((item for item in options if item == previous), None)
+        if chosen is None and previous is not None:
+            chosen = next(
+                (item for item in options if item.interface == previous.interface and item.local == previous.local),
+                None,
+            )
         if chosen is None and options:
             chosen = options[0]
         self.network_var.set(chosen.label if chosen else "")
@@ -253,20 +260,25 @@ class CaptureApp:
         if error:
             self.status_var.set(f"Could not read network settings. {error}")
         elif chosen is None:
-            self.status_var.set("No active IPv4 default gateway was found. Connect Kali to the network, then reload.")
+            self.status_var.set("No active IPv4 interface suitable for local ARP scanning was found. Connect Kali, then reload.")
+        elif chosen.gateway is None:
+            self.status_var.set("No on-link IPv4 default gateway for this interface. You can scan devices, but capture is unavailable.")
         elif auto_scan and chosen.local.network.num_addresses <= 4096:
             self.root.after(150, self.start_scan)
 
     def _select_network(self) -> None:
         network = self._network()
         self.local_var.set(str(network.local.ip) if network else "—")
-        self.gateway_var.set(str(network.gateway) if network else "—")
+        gateway_text = str(network.gateway) if network and network.gateway else ("Not found" if network else "—")
+        self.gateway_var.set(gateway_text)
         self.selected = None
         self.selected_var.set("Select a device from the list")
         self.devices.clear()
         self.table.delete(*self.table.get_children())
         self.count_var.set("No scan yet" if network else "No network")
-        if network and network.local.network.num_addresses > 4096:
+        if network and network.gateway is None:
+            self.status_var.set("No on-link IPv4 default gateway. Scan this subnet to find devices; capture is unavailable.")
+        elif network and network.local.network.num_addresses > 4096:
             self.status_var.set(f"{network.local.network} has {network.local.network.num_addresses:,} addresses. Scan when ready.")
         elif network:
             self.status_var.set("Ready to scan this network.")
@@ -426,7 +438,10 @@ class CaptureApp:
                     for item in rows:
                         self.table.insert("", "end", iid=str(item.ip), values=(str(item.ip), item.mac, item.vendor))
                     self.count_var.set(f"{len(rows)} device{'s' if len(rows) != 1 else ''} found")
-                    self.status_var.set("Select a device to capture." if rows else "No devices replied. Check the interface or network isolation.")
+                    if rows and network.gateway is None:
+                        self.status_var.set("Select a device to inspect. Capture needs an on-link IPv4 default gateway.")
+                    else:
+                        self.status_var.set("Select a device to capture." if rows else "No devices replied. Check the interface or network isolation.")
                 elif kind == "recheck" and target:
                     observed = next((item for item in rows if item.ip == target.ip), None)
                     if observed is None:
@@ -465,6 +480,9 @@ class CaptureApp:
         network = self._network()
         device = self.selected
         if not network or not device or self.capture_process or self.scan_kind or self.network_busy:
+            return
+        if network.gateway is None:
+            self.status_var.set("Cannot capture without an on-link IPv4 default gateway on this interface.")
             return
         self.status_var.set(f"Checking that {device.ip} still belongs to {device.mac}…")
         self._begin_scan("recheck", network, device, 12)

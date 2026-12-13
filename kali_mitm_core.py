@@ -56,12 +56,12 @@ def missing_prerequisites() -> list[str]:
 class Network:
     interface: str
     local: ipaddress.IPv4Interface
-    gateway: ipaddress.IPv4Address
+    gateway: ipaddress.IPv4Address | None
     metric: int = 0
 
     @property
     def label(self) -> str:
-        return f"{self.interface}   {self.local}   via {self.gateway}"
+        return f"{self.interface}   {self.local}   via {self.gateway or '—'}"
 
 
 @dataclass(frozen=True)
@@ -72,20 +72,25 @@ class Device:
 
 
 def parse_networks(routes: list[dict], addresses: list[dict]) -> list[Network]:
-    """Return active, directly connected IPv4 networks with a default gateway."""
-    by_interface = {row.get("ifname"): row for row in addresses}
-    found: dict[tuple[str, str, str], Network] = {}
+    """Return active local IPv4 networks, attaching only on-link default gateways."""
+    gateways: dict[str, list[tuple[ipaddress.IPv4Address, int]]] = {}
     for route in routes:
         name = route.get("dev")
-        details = by_interface.get(name)
-        if not name or not details or route.get("dst") != "default":
-            continue
-        if details.get("link_type") != "ether" or "UP" not in details.get("flags", []):
+        if not name or route.get("dst") != "default":
             continue
         try:
             gateway = ipaddress.IPv4Address(route["gateway"])
             metric = int(route.get("metric", 0))
         except (KeyError, ValueError, ipaddress.AddressValueError):
+            continue
+        gateways.setdefault(name, []).append((gateway, metric))
+
+    found: dict[tuple[str, str, str], Network] = {}
+    for details in addresses:
+        name = details.get("ifname")
+        if not name:
+            continue
+        if details.get("link_type") != "ether" or "UP" not in details.get("flags", []):
             continue
         for info in details.get("addr_info", []):
             if info.get("family") != "inet":
@@ -94,10 +99,19 @@ def parse_networks(routes: list[dict], addresses: list[dict]) -> list[Network]:
                 local = ipaddress.IPv4Interface(f"{info['local']}/{info['prefixlen']}")
             except (KeyError, ValueError):
                 continue
-            if gateway in local.network and local.ip != gateway:
+            matches = [
+                (gateway, metric) for gateway, metric in gateways.get(name, [])
+                if gateway in local.network and gateway != local.ip
+            ]
+            if not matches:
+                matches = [(None, 0)]
+            for gateway, metric in matches:
                 key = (name, str(local), str(gateway))
                 found[key] = Network(name, local, gateway, metric)
-    return sorted(found.values(), key=lambda item: (item.metric, item.interface, int(item.local.ip)))
+    return sorted(
+        found.values(),
+        key=lambda item: (item.gateway is None, item.metric, item.interface, int(item.local.ip)),
+    )
 
 
 def parse_scan_output(text: str, network: Network) -> list[Device]:
@@ -150,6 +164,8 @@ def scan_command(network: Network, target: ipaddress.IPv4Address | None = None) 
 def capture_command(
     network: Network, device: Device, output: Path, duration: int, max_mib: int
 ) -> list[str]:
+    if network.gateway is None:
+        raise ValueError("This interface has no on-link IPv4 default gateway for capture.")
     if device.ip not in network.local.network or device.ip in {network.local.ip, network.gateway}:
         raise ValueError("The selected device is outside this network.")
     if not (1 <= duration <= 86400 and 1 <= max_mib <= 10240):

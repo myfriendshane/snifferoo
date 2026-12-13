@@ -36,6 +36,8 @@ On a Kali Live USB without persistence, installed packages and the checkout will
 4. Choose a folder, duration, and approximate capture size limit, then select **Start capture**.
 5. Select **Stop and restore** or let the duration or size limit end the run. Wait for the status to show completion before closing the window.
 
+If **Gateway** shows **Not found**, you can scan the local subnet, but capture is disabled. In a Kali terminal, check `ip -4 route show default` and `ip -br -4 addr`. The selected interface needs a directly reachable IPv4 gateway on its subnet. After restoring the network connection, select **Reload network**.
+
 The capture is saved as a PCAP file. When launched with `sudo` from a user account, a completed capture in that user's home directory is returned to that user. Capture files can contain sensitive data. Keep them private.
 
 ## Scope and verification

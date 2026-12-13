@@ -51,6 +51,35 @@ class NetworkTests(unittest.TestCase):
             "wlan0", self.network.local, self.network.gateway, 100
         )])
 
+    def test_active_ipv4_lan_is_listed_without_a_default_gateway(self) -> None:
+        addresses = [
+            {"ifname": "wlan0", "link_type": "ether", "flags": ["UP"],
+             "addr_info": [{"family": "inet", "local": "192.168.40.20", "prefixlen": 24}]},
+            {"ifname": "eth0", "link_type": "ether", "flags": [],
+             "addr_info": [{"family": "inet", "local": "172.16.1.9", "prefixlen": 24}]},
+            {"ifname": "tun0", "link_type": "none", "flags": ["UP"],
+             "addr_info": [{"family": "inet", "local": "10.8.0.2", "prefixlen": 24}]},
+        ]
+        networks = parse_networks([], addresses)
+        self.assertEqual(len(networks), 1)
+        self.assertEqual(networks[0].interface, "wlan0")
+        self.assertEqual(networks[0].local, self.network.local)
+        self.assertIsNone(networks[0].gateway)
+
+    def test_wrong_device_or_off_link_default_route_does_not_set_gateway(self) -> None:
+        addresses = [{
+            "ifname": "wlan0", "link_type": "ether", "flags": ["UP"],
+            "addr_info": [{"family": "inet", "local": "192.168.40.20", "prefixlen": 24}],
+        }]
+        for route in (
+            {"dst": "default", "gateway": "192.168.40.1", "dev": "eth0"},
+            {"dst": "default", "gateway": "10.99.0.1", "dev": "wlan0"},
+        ):
+            with self.subTest(route=route):
+                networks = parse_networks([route], addresses)
+                self.assertEqual(len(networks), 1)
+                self.assertIsNone(networks[0].gateway)
+
     def test_network_labels_distinguish_local_address_and_gateway(self) -> None:
         second_address = Network(
             "wlan0", ipaddress.IPv4Interface("192.168.40.21/24"), self.network.gateway
@@ -108,6 +137,12 @@ class NetworkTests(unittest.TestCase):
         gateway = Device(self.network.gateway, "aa:bb:cc:dd:ee:01", "Router")
         with self.assertRaises(ValueError):
             capture_command(self.network, gateway, Path("/tmp/demo.pcap"), 120, 256)
+
+    def test_capture_rejects_interface_without_gateway(self) -> None:
+        network = Network("wlan0", self.network.local, None)
+        device = Device(ipaddress.IPv4Address("192.168.40.51"), "aa:bb:cc:dd:ee:51", "Phone")
+        with self.assertRaises(ValueError):
+            capture_command(network, device, Path("/tmp/demo.pcap"), 120, 256)
 
     def test_commands_use_trusted_absolute_paths_despite_path_environment(self) -> None:
         for executable in (IP_BIN, ARP_SCAN_BIN, BASH_BIN):

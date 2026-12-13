@@ -15,7 +15,7 @@ curl -fsSLo "$installer" https://raw.githubusercontent.com/myfriendshane/sniffer
 
 Paste the block exactly as shown. Leave `XXXXXXXX.sh` unchanged: `mktemp` replaces the Xs with random characters to create a unique shell-script filename in your home directory. The `installer` variable holds that filename, so you do not need to find or type it yourself. If the download fails, the `&&` chain does not run the installer.
 
-The installer installs the required Kali packages and clones `main` into `/opt/snifferoo`. Run it again to update the checkout. It refuses an unrelated directory, local edits, or divergent Git history instead of overwriting files. New captures and updates share a lock. Close the GUI and any active capture before updating.
+The installer installs the required Kali packages and clones `main` into `/opt/snifferoo`. To update, close the GUI and any active capture, repeat the download and install block above, then relaunch the GUI. The installer refuses an unrelated directory, local edits, or divergent Git history instead of overwriting files. New captures and updates share a lock.
 
 Launch the installed GUI from the same desktop session.
 
@@ -36,9 +36,22 @@ On a Kali Live USB without persistence, installed packages and the checkout will
 4. Choose a folder, duration, and approximate capture size limit, then select **Start capture**.
 5. Select **Stop and restore** or let the duration or size limit end the run. Wait for the status to show completion before closing the window.
 
-If **Gateway** shows **Not found**, you can scan the local subnet, but capture is disabled. In a Kali terminal, check `ip -4 route show default` and `ip -br -4 addr`. The selected interface needs a directly reachable IPv4 gateway on its subnet. After restoring the network connection, select **Reload network**.
-
 The capture is saved as a PCAP file. When launched with `sudo` from a user account, a completed capture in that user's home directory is returned to that user. Capture files can contain sensitive data. Keep them private.
+
+## Troubleshoot network detection
+
+The **Network** menu lists Ethernet-style interfaces that are marked UP and have an IPv4 address and subnet. It can list and scan a subnet even when no gateway is available. **Start capture** stays disabled until the selected interface has a directly reachable IPv4 default gateway on that subnet.
+
+If the interface or gateway is missing, check Kali's network state in a terminal:
+
+```bash
+ip -br -4 addr
+ip -4 route show default
+```
+
+The first command should show an IPv4 address and prefix for the intended interface. The second should show a `default via ... dev ...` route through that interface, with the gateway in its subnet. Connect Kali to the same IPv4 LAN as the target, then select **Reload network**. If **Gateway** still shows **Not found**, scanning can continue, but capture cannot start.
+
+If Kali shows a valid address and default route but the GUI still shows no interface, update from GitHub using the install block above and reopen the GUI. If it persists, collect the output of `ip -j -4 route show default`, `ip -j -4 addr show`, and `ip -j -4 link show` when reporting the issue.
 
 ## Scope and verification
 

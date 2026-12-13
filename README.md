@@ -2,22 +2,29 @@
 
 This desktop tool scans an owned IPv4 network, lists responding devices by IP address, MAC address, and vendor, and lets you select one for a timed packet capture. The selected device and gateway must share Kali's local network.
 
-## Setup on Kali
+## Install from GitHub on Kali
 
-Keep `kali_mitm_gui.py`, `kali_mitm_core.py`, and `kali-mitm-demo.sh` in one directory. Install the required Kali packages if they are absent.
+Download the installer from this repository, review it, then run it from a Kali desktop session.
 
 ```bash
-sudo apt install python3-tk arp-scan dsniff tcpdump iptables
+installer="$(mktemp "$HOME/snifferoo-install.XXXXXXXX.sh")"
+curl -fsSLo "$installer" https://raw.githubusercontent.com/myfriendshane/snifferoo/main/install.sh &&
+  less "$installer" &&
+  sudo bash "$installer"
 ```
 
-Launch from a Kali desktop session.
+The installer installs the required Kali packages and clones `main` into `/opt/snifferoo`. Run it again to update the checkout. It refuses an unrelated directory, local edits, or divergent Git history instead of overwriting files. New captures and updates share a lock. Close the GUI and any active capture before updating.
+
+Launch the installed GUI from the same desktop session.
 
 ```bash
 sudo --preserve-env=DISPLAY,XAUTHORITY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR \
-  /usr/bin/python3 -Es ./kali_mitm_gui.py
+  /usr/bin/python3 -Es /opt/snifferoo/kali_mitm_gui.py
 ```
 
 The GUI runs as root so it can scan with ARP and stop the privileged capture process reliably. Use a dedicated Kali demo machine. On a desktop that blocks root GUI windows, the command will report a display error.
+
+On a Kali Live USB without persistence, installed packages and the checkout will be lost on reboot. Use the Live USB Persistence boot option if you want the installation to survive restarts.
 
 ## Use
 

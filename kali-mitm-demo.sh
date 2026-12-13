@@ -82,9 +82,17 @@ check_on_link() {
 check_on_link "$target"
 check_on_link "$gateway"
 
+lock_dir=/run/lock/snifferoo
 [[ -d /run/lock ]] || fail '/run/lock is unavailable.'
-exec 9>/run/lock/kali-mitm-demo.lock
-flock -n 9 || fail 'Another instance is already running.'
+if [[ -e $lock_dir || -L $lock_dir ]]; then
+  [[ -d $lock_dir && ! -L $lock_dir ]] || fail "$lock_dir is not a directory."
+else
+  mkdir -m 700 -- "$lock_dir" || fail "Could not create $lock_dir."
+fi
+[[ $(stat -c %u -- "$lock_dir") == 0 && $(stat -c %a -- "$lock_dir") == 700 ]] ||
+  fail "$lock_dir must be private and owned by root."
+exec 9>>"$lock_dir/capture.lock"
+flock -n 9 || fail 'Another capture or installation is already running.'
 
 case $output in
   /*) ;;
